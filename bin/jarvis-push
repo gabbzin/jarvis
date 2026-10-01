@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# jarvis-push — wrapper que funciona antes e depois do rebuild.
+# Tenta python com SpeechRecognition; se não tiver, cai pro nix-shell.
+set -euo pipefail
+PUSH_PY="$HOME/.local/bin/jarvis-push.py"
+
+if python3 -c "import speech_recognition" >/dev/null 2>&1; then
+  exec python3 "$PUSH_PY" "$@"
+else
+  exec nix-shell -p python3Packages.speechrecognition python3Packages.pyaudio libnotify --run "python3 $PUSH_PY $*"
+fi

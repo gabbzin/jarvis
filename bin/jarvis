@@ -1,0 +1,137 @@
+#!/usr/bin/env bash
+# JARVIS - Setup Dev estilo Homem de Ferro
+# Uso: jarvis [--no-music] [--no-voice] [--quiet]
+# Requer (NixOS): espeak-ng, mpv, code, brave, spotify, kitty
+# Musica: coloque o instrumental em ~/Music/jarvis-theme.mp3
+
+set -euo pipefail
+
+NO_MUSIC=false
+NO_VOICE=false
+for arg in "$@"; do
+  case "$arg" in
+    --no-music) NO_MUSIC=true ;;
+    --no-voice) NO_VOICE=true ;;
+    --quiet) NO_MUSIC=true; NO_VOICE=true ;;
+  esac
+done
+
+THEME="$HOME/Music/jarvis-theme.mp3"
+# Auto-detect: se o nome exato nao existir, usa o primeiro mp3 da pasta
+if [[ ! -f "$THEME" ]]; then
+  FIRST_MATCH=$(ls "$HOME"/Music/*.mp3 2>/dev/null | head -n 1 || true)
+  if [[ -n "${FIRST_MATCH:-}" ]]; then
+    THEME="$FIRST_MATCH"
+  fi
+fi
+VOICE_TEXT="Sistemas online, senhor. Ambiente de desenvolvimento pronto. Bom codigo."
+INTRO="$HOME/Music/Inicia-sys.mp3"
+OUTRO="$HOME/Music/finaliza-sys.mp3"
+
+play_file() {
+  # $1 = arquivo, toca em volume cheio via mpv em background
+  if [[ -f "$1" ]] && command -v mpv >/dev/null 2>&1; then
+    mpv --no-video --volume=130 --really-quiet "$1" >/dev/null 2>&1 &
+    return 0
+  fi
+  return 1
+}
+
+speak_start() {
+  if $NO_VOICE; then return 0; fi
+  play_file "$INTRO" && return 0
+  if command -v espeak-ng >/dev/null 2>&1; then
+    espeak-ng -v pt-br+m7 -s 130 -p 15 -a 110 -g 8 "$VOICE_TEXT" >/dev/null 2>&1 &
+  else
+    echo "JARVIS: $VOICE_TEXT"
+  fi
+}
+
+speak_end() {
+  if $NO_VOICE; then return 0; fi
+  play_file "$OUTRO" && return 0
+  return 0 # sem outro gravado e sem fallback: silencio no fim
+}
+
+play_theme() {
+  if $NO_MUSIC; then return 0; fi
+  if [[ -f "$THEME" ]]; then
+    if command -v mpv >/dev/null 2>&1; then
+      # Toca 60s em volume cheio (controle no notebook)
+      mpv --no-video --volume=100 --length=60 --really-quiet "$THEME" >/dev/null 2>&1 &
+    elif command -v ffplay >/dev/null 2>&1; then
+      ffplay -nodisp -autoexit -volume 100 -t 60 "$THEME" >/dev/null 2>&1 &
+    else
+      echo "JARVIS: mpv nao encontrado, pulando musica."
+    fi
+  else
+    echo "JARVIS: coloque o instrumental em $THEME para tocar a entrada triunfal."
+  fi
+}
+
+launch() {
+  ON_HYPR=false
+  if command -v hyprctl >/dev/null 2>&1 && [[ -n "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]]; then
+    ON_HYPR=true
+  fi
+
+  # Instancia direto no workspace via API lua da Caelestia
+  # (exec_cmd com workspace, mesmo padrao do place_apps em utils/functions.lua:239).
+  # Sem window rule permanente e sem move forcado: depois de aberto, move livre.
+  run_on_ws() {
+    local ws="$1"; shift
+    local cmd="$*"
+    if $ON_HYPR; then
+      local esc="${cmd//\\/\\\\}"
+      esc="${esc//\"/\\\"}"
+      hyprctl eval "hl.dispatch(hl.dsp.exec_cmd(\"$esc\", { workspace = \"$ws\" }))" >/dev/null 2>&1 || bash -c "$cmd" >/dev/null 2>&1 &
+    else
+      bash -c "$cmd" >/dev/null 2>&1 &
+    fi
+  }
+
+  # Ordem: 1.code -> 2s -> 2.brave -> 2s -> 3.kitty -> 2s -> por ultimo spotify
+  # Spotify vai sozinho pra special:music (regra do Caelestia em rules.lua).
+  # VS Code limpo no workspace 1, sem projeto
+  if command -v code >/dev/null 2>&1; then
+    if ! pgrep -x code >/dev/null 2>&1; then
+      run_on_ws 1 "code --new-window" || true
+      sleep 2
+    fi
+  fi
+  if ! pgrep -x brave >/dev/null 2>&1 && ! pgrep -x brave-browser >/dev/null 2>&1; then
+    run_on_ws 2 "brave --new-window" || echo "aviso: brave nao abriu"
+    sleep 2
+  fi
+  # Terminal estilizado no workspace 3: kitty + fastfetch examples/24
+  if command -v kitty >/dev/null 2>&1; then
+    run_on_ws 3 "kitty fish -c 'fastfetch -c examples/24; exec fish'" || true
+    sleep 2
+  fi
+  if ! pgrep -x spotify >/dev/null 2>&1; then
+    (spotify >/dev/null 2>&1 &) || echo "aviso: spotify nao abriu"
+  fi
+
+  if $ON_HYPR; then
+    # Single-instance (code/brave) ignora o workspace do spawn quando ja ha
+    # processo vivo - e o pgrep acima pula o launch nesse caso.
+    # Move one-shot so na invocacao do jarvis (sem trava permanente):
+    # code->1, brave->2. Kitty nao e tocado (sessoes existentes ficam onde estao).
+    sleep 1
+    hyprctl eval 'for _, w in ipairs(hl.get_windows() or {}) do local c=tostring(w.class or w.initial_class or ""):lower(); if c:find("code",1,true) then hl.dispatch(hl.dsp.window.move({window=w, workspace="1", follow=false})) elseif c:find("brave",1,true) then hl.dispatch(hl.dsp.window.move({window=w, workspace="2", follow=false})) end end' >/dev/null 2>&1 || true
+    # So sai do modo music e foca o vscode. Nada de mover janela a forca.
+    sleep 2
+    hyprctl eval 'local a=hl.get_active_special_workspace(); if a and a.name=="special:music" then hl.dispatch(hl.dsp.workspace.toggle_special("music")) end' >/dev/null 2>&1 || true
+    sleep 0.3
+    hyprctl eval 'hl.dispatch(hl.dsp.focus({workspace="1"}))' >/dev/null 2>&1 || true
+  fi
+}
+
+echo "Iniciando protocolo Stark..."
+play_theme
+sleep 1 # riff de entrada
+speak_start # Inicia-sys.mp3 (ou espeak de fallback)
+launch
+speak_end # finaliza-sys.mp3 no fim
+wait 2>/dev/null || true
+echo "Tudo pronto, senhor."

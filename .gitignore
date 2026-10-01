@@ -1,0 +1,7 @@
+*.mp3
+*.wav
+__pycache__/
+*.pyc
+id_*github*
+*.pem
+*.key

@@ -1,0 +1,38 @@
+#!/usr/bin/env bash
+# jarvis-mic-test — diagnostica o mic em 10s.
+# Uso: jarvis-mic-test
+set -euo pipefail
+echo "=== 1. Default source (PipeWire) ==="
+wpctl status | grep -A 10 "Sources:" || true
+echo ""
+echo "=== 2. Gravando 5s com pw-record (fale normal agora!) ==="
+rm -f /tmp/jarvis-mic.wav
+echo "Falando em 3... 2... 1... gravando 5s..."
+sleep 1
+timeout 6 pw-record --volume=1.0 /tmp/jarvis-mic.wav &
+REC_PID=$!
+for i in 5 4 3 2 1; do echo -n "$i... "; sleep 1; done
+echo ""
+wait $REC_PID 2>/dev/null || true
+if [[ -f /tmp/jarvis-mic.wav ]]; then
+  ls -lh /tmp/jarvis-mic.wav
+  SIZE=$(stat -c%s /tmp/jarvis-mic.wav)
+  if [[ "$SIZE" -lt 50000 ]]; then
+    echo "PROBLEMA: arquivo muito pequeno (${SIZE}b) — mic mudo ou fonte errada."
+    echo "Abra pwvucontrol -> Input Devices -> confira 'Stereo Microphone' mudo/volume."
+  else
+    echo "OK: captou ${SIZE}b. Ouvindo de volta em 2s..."
+    sleep 2
+    pw-cat -p /tmp/jarvis-mic.wav || mpv /tmp/jarvis-mic.wav || echo "instale mpv pra ouvir"
+  fi
+else
+  echo "FALHA: nada gravado. Veja pwvucontrol."
+fi
+echo ""
+echo "=== 3. Energia do mic (threshold) ==="
+if python3 -c "import speech_recognition" 2>/dev/null; then
+  python3 -c "import speech_recognition as sr; r=sr.Recognizer(); m=sr.Microphone(); print('mics:', sr.Microphone.list_microphone_names()[-3:]); print('teste 2s de ambiente...'); 
+with m as s: r.adjust_for_ambient_noise(s, duration=2); print(f'threshold calibrado: {r.energy_threshold:.0f} (bom: 100-400, ruim: >800 ou <50)')"
+else
+  nix-shell -p python3Packages.speechrecognition python3Packages.pyaudio --run "python3 -c 'import speech_recognition as sr; r=sr.Recognizer(); m=sr.Microphone(); print(\"mics:\", sr.Microphone.list_microphone_names()[-3:])'"
+fi
