@@ -53,7 +53,7 @@ Protocolo de voz planejado (etapa 2):
 ## Infra
 
 - `docker-compose.yml`: `db` (PostgreSQL 17, sem porta publicada) e `core` (porta só em `127.0.0.1`), com healthcheck nos dois (ADR 0006).
-- CI no GitHub Actions: format, lint, typecheck, testes com Postgres de verdade e build da imagem.
+- CI no GitHub Actions: format, lint, typecheck, testes com Postgres de verdade e build da imagem, agregados no check `CI`. Fluxo `developer` → `main` com promoção e release automáticos ([fluxo Git](fluxo-git-e-releases.md)).
 
 ## Clientes
 

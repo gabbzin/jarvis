@@ -1,0 +1,10 @@
+#!/usr/bin/env sh
+# Roda o lint-staged da raiz (Prettier + ESLint nos arquivos staged).
+# Ativado por "git config core.hooksPath .githooks" (o "prepare" do package.json da raiz faz isso no pnpm install).
+set -e
+raiz=$(git rev-parse --show-toplevel)
+if [ ! -d "$raiz/node_modules" ]; then
+  echo "pre-commit: sem node_modules; rode 'pnpm install' na raiz (lint-staged pulado)." >&2
+  exit 0
+fi
+cd "$raiz" && pnpm exec lint-staged

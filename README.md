@@ -74,10 +74,15 @@ docker stop jarvis-pg-test
 
 Pra rodar o núcleo fora do Docker: `pnpm --filter @jarvis/core build` e depois `node apps/core/dist/main.js`, com `DATABASE_URL` definido.
 
+## Contribuindo
+
+Nada vai direto pra `main`. Branch nova sai da `developer`, e o PR volta pra ela em Squash, com título em Conventional Commits. O `pnpm install` ativa os hooks de `.githooks/`, que validam a mensagem de commit e rodam ESLint e Prettier nos arquivos staged. O fluxo completo, com promoção pra `main` e releases automáticos, está em [docs/fluxo-git-e-releases.md](docs/fluxo-git-e-releases.md).
+
 ## Documentação
 
 - [Decisões de arquitetura (ADRs)](docs/adr/README.md)
 - [Arquitetura](docs/architecture.md)
+- [Fluxo Git e releases](docs/fluxo-git-e-releases.md)
 - Planos de implementação: [`docs/superpowers/plans`](docs/superpowers/plans)
 - Setup dev legado: [`tools/setup-dev`](tools/setup-dev/README.md)
 - Visão, roadmap e ideias de ferramentas: Notion do projeto (documentação escrita, fora do código)

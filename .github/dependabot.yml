@@ -1,0 +1,47 @@
+# Dependabot do monorepo: PRs sempre para a developer (passam pelo CI e pela promocao developer -> main).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: developer
+    schedule:
+      interval: monthly
+    open-pull-requests-limit: 1
+    # Titulo "chore(deps): ..." para passar no check obrigatorio "PR Title" (Conventional Commits).
+    commit-message:
+      prefix: chore
+      include: scope
+    groups:
+      github-actions:
+        patterns: ['*']
+
+  # Workspace pnpm: um lockfile so na raiz, entao uma entrada cobre todos os pacotes TS.
+  - package-ecosystem: npm
+    directory: /
+    target-branch: developer
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 2
+    commit-message:
+      prefix: chore
+      include: scope
+    # Espera 1 dia depois da publicacao, igual a politica padrao do pnpm 12 (minimumReleaseAge).
+    cooldown:
+      default-days: 1
+    # Major pede migracao manual (ecossistema Nest, TypeScript): atualizamos em janela planejada.
+    # Atualizacao de SEGURANCA continua chegando mesmo com major ignorado.
+    ignore:
+      - dependency-name: '*'
+        update-types: ['version-update:semver-major']
+    groups:
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directory: /apps/core
+    target-branch: developer
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: chore
+      include: scope
