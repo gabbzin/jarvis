@@ -49,6 +49,10 @@ Se o Postgres cair, o `/health` responde `503` com `"db": "down"` e volta sozinh
 
 Pra parar: `docker compose down` (os dados ficam no volume `jarvis-pgdata`).
 
+### Problemas comuns
+
+- **`/health` responde `503` com `"db": "down"` logo depois de trocar a senha no `.env`:** o Postgres só lê `POSTGRES_PASSWORD` na primeira vez que cria o volume. Se o volume já existe, a senha antiga continua valendo. Em ambiente de dev, recrie o volume com `docker compose down -v` (apaga os dados) e suba de novo.
+
 ## Desenvolvimento
 
 ```fish
