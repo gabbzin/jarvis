@@ -81,7 +81,7 @@ Os hooks são ativados por `git config core.hooksPath .githooks`, que o `prepare
 | Push direto, force-push e exclusão | Bloqueados                                  | Bloqueados                 |
 | Quem mergeia                       | O dono (agentes não fazem merge sem pedido) | O dono, manualmente        |
 
-- Rulesets: `developer`, `main` e `nunca apagar main e developer` (este último sem bypass).
+- Rulesets: `developer`, `main` e `nunca apagar main e developer` (este último sem bypass). Eles ficam versionados em `.github/rulesets/` e são aplicados, junto com as configurações de merge, por `./scripts/github-protecoes.sh` (precisa do `gh` com permissão de admin; é idempotente). Mudou uma regra? Edite o JSON e rode o script de novo.
 - O papel **Repository Admin** pode passar por cima dos rulesets `developer` e `main`, mas o fluxo normal passa pelos checks.
 - Merge por rebase desligado. "Apagar a branch ao mergear" e auto-merge ligados.
 - O PR de promoção é aberto pelo token do Actions, e eventos desse token não disparam novos workflows. Os checks `PR Title` e `Origem` podem ficar pendentes nele; como o merge é manual, use o override de admin.
