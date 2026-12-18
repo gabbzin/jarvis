@@ -4,13 +4,16 @@
 
 **Goal:** Transformar o repo `gabbzin/jarvis` num monorepo TypeScript em que `docker compose up` sobe o núcleo NestJS + PostgreSQL com health check, com CI, ADRs e documentação desde o primeiro commit.
 
-**Architecture:** Monorepo pnpm + Turborepo. `apps/core` (NestJS) consome `packages/contracts` (schemas Zod). Os scripts atuais do setup dev são preservados em `tools/setup-dev/` (viram a semente da ferramenta "Controle do Desktop" na Fase 2). ADRs em `docs/adr`.
+**Architecture:** Monorepo pnpm + Turborepo. `apps/core` (NestJS sobre `FastifyAdapter`) consome `packages/contracts` (schemas Zod). Os scripts atuais do setup dev são preservados em `tools/setup-dev/` (viram a semente da ferramenta "Controle do Desktop" na Fase 2). ADRs em `docs/adr`.
 
-**Tech Stack:** Node 26 LTS, pnpm, Turborepo, TypeScript (strict), NestJS, Zod 4, Vitest + SWC, `pg`, Docker Compose, PostgreSQL 17, GitHub Actions.
+**Tech Stack:** Node 26 LTS, pnpm, Turborepo, TypeScript (strict), NestJS + `@nestjs/platform-fastify`, Zod 4, Vitest + SWC, `pg`, Docker Compose, PostgreSQL 17, GitHub Actions.
 
-**Spec:** [Plano da Base — Fase 1 (Notion)](https://app.notion.com/p/43a49a0ebb06818283b8cade57acba15), seções 5 a 8. Esta é a etapa 1 da seção 7.
+**Spec:** [Plano da Base — Fase 1 (Notion)](https://app.notion.com/p/43a49a0ebb06818283b8cade57acba15), seções 5 a 8, e [Decisões de Arquitetura (Notion)](https://app.notion.com/p/43a49a0ebb0681daad81daac9cec7277). Esta é a etapa 1 da seção 7.
 
 ## Global Constraints
+
+- Framework do Core: NestJS com `@nestjs/platform-fastify` (recomendação, aguardando a escolha do Gabriel). Se ele escolher Fastify puro ou Hono, a Task 3 é reescrita antes da execução; as outras tasks não mudam.
+- `apps/android` (Kotlin) não entra nesta etapa nem no workspace pnpm; só aparece no README como "etapas 5 e 6".
 
 - Node `26` (LTS "Lithium"), declarado em `.nvmrc` e `engines`. Versões de libs: a estável mais recente no momento da implementação; antes de fixar a do TypeScript, confirmar que o NestJS/SWC suporta ela (TS 7 é o compilador nativo novo).
 - TypeScript `strict: true` em todos os pacotes.
@@ -81,14 +84,14 @@ Decisões fixas: `pnpm-workspace.yaml` com `apps/*` e `packages/*`; `turbo.json`
 - Produces: token de injeção `PG_POOL` (exportado de `database.module.ts`) com um `pg.Pool`. O ORM fica pra etapa 2; aqui é só o pool.
 - Produces: `GET /health` → `200` com `HealthResponse` quando `db: 'up'`, `503` com `status: 'degraded'` e `db: 'down'` quando o `SELECT 1` falha ou passa de 1000 ms. `version` vem do `package.json` do core.
 
-Decisão: Vitest + `unplugin-swc` no lugar do Jest padrão do Nest, pra ter o mesmo runner em todo o monorepo (decisão minha, registrar na ADR-006). Health é a única rota sem auth; não devolve nada sensível.
+Decisão: Vitest + `unplugin-swc` no lugar do Jest padrão do Nest, pra ter o mesmo runner em todo o monorepo (decisão minha, registrar na ADR 0009). Health é a única rota sem auth; não devolve nada sensível.
 
 - [ ] **Step 1: Testes que falham**
   - `env.test.ts`: `parseEnv({ DATABASE_URL: 'postgres://u:p@localhost:5432/jarvis' })` retorna `PORT === 3000`; `parseEnv({})` lança com mensagem contendo `DATABASE_URL`; `parseEnv({ DATABASE_URL: '...', PORT: 'abc' })` lança com mensagem contendo `PORT`.
   - `health.service.test.ts` (pool falso): quando `query` resolve, `check()` retorna `{ status: 'ok', db: 'up' }`; quando `query` rejeita, retorna `{ status: 'degraded', db: 'down' }`; quando `query` demora 2000 ms, retorna `db: 'down'` em até ~1100 ms (usar fake timers).
   - `health.e2e.test.ts` (sobe o app com `Test.createTestingModule` e `supertest`, usando `DATABASE_URL` do ambiente): `GET /health` → `200` e o corpo passa em `HealthResponseSchema.parse`. Pular com `describe.skipIf(!process.env.DATABASE_URL)`.
 - [ ] **Step 2:** `pnpm --filter @jarvis/core test` → FAIL.
-- [ ] **Step 3:** Implementar. `main.ts` chama `parseEnv(process.env)` antes de criar o app, então variável errada derruba o processo com a mensagem clara. `HealthController` usa `@Res({ passthrough: true })` pra setar `503`. Fechar o pool em `onModuleDestroy`.
+- [ ] **Step 3:** Implementar. `main.ts` cria o app com `NestFactory.create<NestFastifyApplication>(AppModule, new FastifyAdapter())` e escuta em `0.0.0.0`. Ele chama `parseEnv(process.env)` antes de criar o app, então variável errada derruba o processo com a mensagem clara. `HealthController` usa `@Res({ passthrough: true }) reply: FastifyReply` e `reply.status(503)`. No e2e, chamar `await app.getHttpAdapter().getInstance().ready()` antes do `supertest`. Fechar o pool em `onModuleDestroy`.
 - [ ] **Step 4:** Subir um Postgres temporário e rodar tudo:
   `docker run -d --rm --name jarvis-pg-test -e POSTGRES_PASSWORD=jarvis -p 5432:5432 postgres:17` e depois, no fish, `set -x DATABASE_URL postgres://postgres:jarvis@localhost:5432/postgres; pnpm --filter @jarvis/core test` → PASS (e2e incluído). Parar o container no fim.
 - [ ] **Step 5: Commit** `git commit -m "feat(core): bootstrap NestJS core with env validation and health check"`
@@ -123,17 +126,18 @@ Decisões fixas: roda em `push` pra `main` e em `pull_request`. Job `check` em `
 ### Task 6: ADRs e documentação
 
 **Files:**
-- Create: `docs/adr/README.md` (índice + template), `docs/adr/0001-construir-do-zero.md` até `docs/adr/0007-redis-adiado.md`
+- Create: `docs/adr/README.md` (índice + template), `docs/adr/0001-construir-do-zero.md` até `docs/adr/0010-redis-adiado.md`
 - Create: `docs/architecture.md`
 - Create: `README.md` (raiz)
 - Create: `CLAUDE.md`
 
 Conteúdo fixo:
-- ADRs no formato do Notion (Status, Contexto, Decisão, Consequências), uma por arquivo, em português: 0001 construir do zero (copiar do Notion), 0002 núcleo em Docker no notebook, portável pra VPS; 0003 apertar pra falar, wake word só no notebook depois; 0004 pipeline STT → LLM → TTS com ports & adapters, Gemini Live como evolução; 0005 Tailscale opcional, só o dono acessa, cada dispositivo autenticado fala direto com a API; 0006 monorepo e stack dos apps (incluir Vitest + SWC); 0007 Redis adiado. Todas `Status: Aceita`, data 2026-12-18. Textos vêm da seção 5 do spec.
+- ADRs no formato do Notion (Status, Contexto, Decisão, Consequências), uma por arquivo, em português, data 2026-12-18, com a numeração final da página de ADRs do Notion:
+  0001 construir do zero; 0002 Core em TypeScript + Vercel AI SDK + multi-modelo (Gemini, Claude, Ollama), com o framework escolhido; 0003 rede e acesso (login por dispositivo obrigatório, Tailscale como caminho de acesso no notebook e opcional na VPS, daemon local via systemd); 0004 contratos de borda em Zod e respostas adaptadas por dispositivo; 0005 Mobilidade DF com Routes API e fallback GTFS (`Status: Proposta`); 0006 Core em Docker no notebook, portável pra VPS; 0007 apertar pra falar, wake word só no notebook depois; 0008 voz em pipeline STT → LLM → TTS com ports & adapters, Gemini Live como evolução; 0009 monorepo e clientes (CLI, Tauri + React no desktop, Kotlin nativo no Android e Wear OS num projeto Gradle com `phone`, `wear` e `shared`; Vitest + SWC como runner TS); 0010 Redis adiado pra Fase 2. Todas `Status: Aceita`, exceto 0005. Contexto e consequências vêm da página de ADRs e do Plano da Base no Notion.
 - `docs/architecture.md`: diagrama e módulos da seção 6 do spec, marcando o que já existe (core + health) e o que é etapa futura.
 - `README.md` raiz: o que é o Jarvis em 3 linhas, estrutura de pastas, pré-requisitos (Node 26, pnpm via corepack, Docker), como rodar com comandos em fish, como rodar testes, link pras ADRs, pro `tools/setup-dev` e pro Notion.
 - `CLAUDE.md`: regras do projeto pra agentes: toda decisão nova vira ADR em `docs/adr` no mesmo PR; README atualizado quando mudar como roda; comandos de doc em fish; Notion é doc escrita e não espelha ADR.
 
 - [ ] **Step 1:** Escrever os arquivos.
 - [ ] **Step 2: Verificar** num shell fish limpo, seguir o README do zero (`git clone`, `corepack enable`, `pnpm install`, `cp .env.example .env`, `docker compose up -d --build`, `curl localhost:3000/health`) e confirmar `"status":"ok"`. Todo comando copiado roda sem ajuste.
-- [ ] **Step 3: Commit** `git commit -m "docs: add ADRs 0001-0007, architecture and README"`
+- [ ] **Step 3: Commit** `git commit -m "docs: add ADRs 0001-0010, architecture and README"`
