@@ -1,5 +1,7 @@
 # JARVIS — setup dev estilo Homem de Ferro
 
+> Ferramenta legada, anterior ao monorepo. Vai virar parte do Controle do Desktop na Fase 2.
+
 Um comando que abre seu setup dev (editor, browser, terminal, música)
 com trilha instrumental, voz de entrada/saída e ativação por voz push-to-talk.
 Testado no NixOS + Hyprland (Caelestia), mas os scripts são bash/python
@@ -57,12 +59,12 @@ Gere os seus com qualquer TTS (ex: ElevenLabs) e salve nesses nomes.
 
 ## Instalação
 
-```bash
+```fish
 git clone <seu-repo> ~/GitHub/jarvis
-# opcao A: PATH
-export PATH="$HOME/GitHub/jarvis/bin:$PATH"
+# opcao A: PATH (fish)
+fish_add_path ~/GitHub/jarvis/tools/setup-dev/bin
 # opcao B: symlink
-ln -s ~/GitHub/jarvis/bin/* ~/.local/bin/
+ln -s ~/GitHub/jarvis/tools/setup-dev/bin/* ~/.local/bin/
 ```
 
 ## Uso
