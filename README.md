@@ -1,127 +1,92 @@
-# JARVIS — setup dev estilo Homem de Ferro
+# Jarvis
 
-Um comando que abre seu setup dev (editor, browser, terminal, música)
-com trilha instrumental, voz de entrada/saída e ativação por voz push-to-talk.
-Testado no NixOS + Hyprland (Caelestia), mas os scripts são bash/python
-e adaptáveis a qualquer distro.
+Assistente pessoal de IA por voz, construído do zero. Você aperta um botão no notebook, no celular ou no relógio, fala, e ouve a resposta. A base é feita pra receber ferramentas (MCP) depois.
 
-> **Aviso legal:** não acompanha nenhum áudio. Coloque seus próprios
-> `.mp3` em `~/Music/` (ex: um cover instrumental). Nunca commite
-> áudios com copyright nem chaves SSH.
+> Status: **Fase 1, etapa 1** (fundação do repo). O núcleo sobe com health check; voz, apps e ferramentas vêm nas próximas etapas.
 
 ## Estrutura
 
 ```
-bin/
-  jarvis            # abre tudo: música 60s + voz + apps nos workspaces
-  jarvis-push       # wrapper push-to-talk (usa nix-shell se faltar lib)
-  jarvis-push.py    # escuta UMA frase e dispara o jarvis
-  jarvis-listen.py  # escuta contínua estilo Alexa (opcional)
-  jarvis-mic-test   # diagnostica microfone (PipeWire)
+apps/
+  core/            núcleo NestJS (cérebro do Jarvis)
+packages/
+  contracts/       schemas Zod compartilhados entre núcleo e clientes
+tools/
+  setup-dev/       scripts legados do setup dev no Hyprland
+docs/
+  adr/             decisões de arquitetura
+  architecture.md  visão técnica
+docker-compose.yml núcleo + PostgreSQL
 ```
 
-## Dependências
+Planejados: `apps/cli`, `apps/desktop` (Tauri) e `apps/android` (Kotlin, celular e Wear OS). Veja [docs/architecture.md](docs/architecture.md).
 
-- `mpv` (trilha + falas), `espeak-ng` (fallback de voz), `libnotify`
-- Python 3 com `SpeechRecognition` + `pyaudio` (só p/ voz)
-- `code`, `brave`, `spotify`, `kitty` (troque pelos seus apps no `bin/jarvis`)
+## Pré-requisitos
 
-NixOS (home-manager):
+- Node.js 26 (`.nvmrc`)
+- pnpm 12: `npm install -g pnpm@12`
+- Docker com Compose
 
-```nix
-home.packages = with pkgs; [
-  espeak-ng
-  mpv
-  libnotify
-  (python3.withPackages (ps: with ps; [ speechrecognition pyaudio ]))
-];
+## Rodando (fish)
+
+```fish
+git clone https://github.com/gabbzin/jarvis.git
+cd jarvis
+pnpm install
+cp .env.example .env
+# edite o .env e troque a senha nas duas linhas
+docker compose up -d --build
+curl localhost:3000/health
 ```
 
-Outras distros:
+Resposta esperada:
 
-```bash
-# Debian/Ubuntu
-sudo apt install mpv espeak-ng portaudio19-dev && pip install SpeechRecognition pyaudio
+```json
+{ "status": "ok", "version": "0.1.0", "uptimeSeconds": 4, "db": "up" }
 ```
 
-## Áudios (`~/Music/`)
+Se o Postgres cair, o `/health` responde `503` com `"db": "down"` e volta sozinho quando o banco voltar.
 
-| Arquivo | Quando toca |
-|---|---|
-| Qualquer `*.mp3` (ex: instrumental) | fundo, 60s em volume cheio |
-| `Inicia-sys.mp3` | voz de entrada (~3s) |
-| `finaliza-sys.mp3` | voz de saída (~4s) |
+Pra parar: `docker compose down` (os dados ficam no volume `jarvis-pgdata`).
 
-Sem os dois últimos, o script usa `espeak-ng` como fallback.
-Gere os seus com qualquer TTS (ex: ElevenLabs) e salve nesses nomes.
+### Problemas comuns
 
-## Instalação
+- **`/health` responde `503` com `"db": "down"` logo depois de trocar a senha no `.env`:** o Postgres só lê `POSTGRES_PASSWORD` na primeira vez que cria o volume. Se o volume já existe, a senha antiga continua valendo. Em ambiente de dev, recrie o volume com `docker compose down -v` (apaga os dados) e suba de novo.
 
-```bash
-git clone <seu-repo> ~/GitHub/jarvis
-# opcao A: PATH
-export PATH="$HOME/GitHub/jarvis/bin:$PATH"
-# opcao B: symlink
-ln -s ~/GitHub/jarvis/bin/* ~/.local/bin/
+## Desenvolvimento
+
+```fish
+pnpm build        # compila todos os pacotes
+pnpm lint
+pnpm typecheck
+pnpm test         # testes unitários
+pnpm format       # prettier
 ```
 
-## Uso
+Os testes e2e do núcleo precisam de um Postgres. Com o compose rodando, ele não publica a porta do banco, então suba um temporário:
 
-```bash
-jarvis              # sequência completa
-jarvis --no-music   # sem trilha
-jarvis --no-voice   # sem falas
-jarvis --quiet      # silencioso
-jarvis-push         # push-to-talk: fale "iniciar setup"
-jarvis-mic-test     # testa microfone
+```fish
+docker run -d --rm --name jarvis-pg-test -e POSTGRES_PASSWORD=jarvis -p 5432:5432 postgres:17
+set -x DATABASE_URL postgres://postgres:jarvis@localhost:5432/postgres
+pnpm test
+docker stop jarvis-pg-test
 ```
 
-Ordem de abertura: editor (ws1) → browser (ws2) → terminal (ws3, com
-`fastfetch -c examples/24`) → Spotify (vai sozinho pro `special:music`
-no Caelestia) → foco volta pro ws1. Delay de 2s entre cada app.
+Pra rodar o núcleo fora do Docker: `pnpm --filter @jarvis/core build` e depois `node apps/core/dist/main.js`, com `DATABASE_URL` definido.
 
-Variáveis úteis do `jarvis-push.py`: `JARVIS_MIC=<indice>` fixa o
-microfone (veja índices com o teste inline no README original).
+## Contribuindo
 
-## Hyprland
+Nada vai direto pra `main`. Branch nova sai da `developer`, e o PR volta pra ela em Squash, com título em Conventional Commits. O `pnpm install` ativa os hooks de `.githooks/`, que validam a mensagem de commit e rodam ESLint e Prettier nos arquivos staged. O fluxo completo, com promoção pra `main` e releases automáticos, está em [docs/fluxo-git-e-releases.md](docs/fluxo-git-e-releases.md).
 
-Genérico:
+## Documentação
 
-```
-bind = SUPER, J, exec, /caminho/para/jarvis
-bind = SUPER SHIFT, J, exec, /caminho/para/jarvis-push
-```
-
-Caelestia (lua, `hypr-user.lua`):
-
-```lua
-hl.bind("SUPER + J", hl.dsp.exec_cmd("/caminho/para/jarvis"))
-hl.bind("SUPER + SHIFT + J", hl.dsp.exec_cmd("/caminho/para/jarvis-push"))
-```
-
-O script posiciona via `hl.dsp.exec_cmd(cmd, { workspace = "N" })`
-(igual ao `place_apps` do Caelestia) — sem window rule permanente,
-então depois de aberto você move as janelas livremente.
-
-### Tecla Copilot (ThinkPad)
-
-Ela emite `SUPER+SHIFT+XF86Assistant` (confirmado com `wev`).
-Opcional no Caelestia:
-
-```lua
-hl.bind("SUPER + SHIFT + XF86Assistant", hl.dsp.exec_cmd("/caminho/para/jarvis"))
-hl.bind("SUPER + SHIFT + ALT + XF86Assistant", hl.dsp.exec_cmd("/caminho/para/jarvis-push"))
-```
-
-Descubra a sua com `wev` (pacote `wev`) e adapte.
-
-## Como funciona a voz
-
-Sem modelo local: `SpeechRecognition` captura via `PyAudio` e reconhece
-com a API online do Google (`pt-BR`, fallback `en-US`). Precisa de
-internet. Palavras de ação: iniciar, setup, dev, jarvis, stark, etc.
-Para offline, troque por `Vosk` ou `faster-whisper`.
+- [Decisões de arquitetura (ADRs)](docs/adr/README.md)
+- [Arquitetura](docs/architecture.md)
+- [Fluxo Git e releases](docs/fluxo-git-e-releases.md)
+- Planos de implementação: [`docs/superpowers/plans`](docs/superpowers/plans)
+- Setup dev legado: [`tools/setup-dev`](tools/setup-dev/README.md)
+- Visão, roadmap e ideias de ferramentas: Notion do projeto (documentação escrita, fora do código)
 
 ## Licença
 
-MIT — use, modifique e compartilhe à vontade.
+MIT

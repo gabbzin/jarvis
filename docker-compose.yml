@@ -1,0 +1,35 @@
+name: jarvis
+
+services:
+  db:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: jarvis
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .env}
+    volumes:
+      - jarvis-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d jarvis']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    # Sem "ports": o banco só é acessível de dentro da rede do compose.
+
+  core:
+    build:
+      context: .
+      dockerfile: apps/core/Dockerfile
+    env_file: .env
+    environment:
+      PORT: 3000
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      # Só localhost. Acesso de outros dispositivos é via Tailscale (ADR 0003).
+      - '127.0.0.1:${PORT:-3000}:3000'
+    restart: unless-stopped
+
+volumes:
+  jarvis-pgdata:
