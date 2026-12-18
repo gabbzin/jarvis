@@ -5,3 +5,8 @@ __pycache__/
 id_*github*
 *.pem
 *.key
+node_modules/
+dist/
+.turbo/
+coverage/
+.env
