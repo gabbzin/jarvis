@@ -12,7 +12,7 @@
 
 ## Global Constraints
 
-- Framework do Core: NestJS com `@nestjs/platform-fastify` (recomendação, aguardando a escolha do Gabriel). Se ele escolher Fastify puro ou Hono, a Task 3 é reescrita antes da execução; as outras tasks não mudam.
+- Framework do Core: NestJS com `@nestjs/platform-fastify` (decidido em 18/12; reavaliar só se o Core virar gargalo de latência).
 - `apps/android` (Kotlin) não entra nesta etapa nem no workspace pnpm; só aparece no README como "etapas 5 e 6".
 
 - Node `26` (LTS "Lithium"), declarado em `.nvmrc` e `engines`. Versões de libs: a estável mais recente no momento da implementação; antes de fixar a do TypeScript, confirmar que o NestJS/SWC suporta ela (TS 7 é o compilador nativo novo).
